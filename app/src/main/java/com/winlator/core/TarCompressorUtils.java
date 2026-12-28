@@ -179,6 +179,11 @@ public abstract class TarCompressorUtils {
                     continue;
 
                 File file = new File(destination, entryName);
+                String destCanonical = destination.getCanonicalPath();
+                String entryCanonical = file.getCanonicalPath();
+                if (!entryCanonical.equals(destCanonical) && !entryCanonical.startsWith(destCanonical + File.separator)) {
+                    throw new IOException("Blocked tar entry outside destination: " + entryName);
+                }
 
                 if (onExtractFileListener != null) {
                     file = onExtractFileListener.onExtractFile(file, entry.getSize());

@@ -7,6 +7,7 @@ import android.provider.Settings
 import androidx.core.content.FileProvider
 import app.gamenative.BuildConfig
 import java.io.File
+import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
@@ -16,7 +17,9 @@ import timber.log.Timber
 object AppUpdater {
     private const val REPO = BuildConfig.GITHUB_REPO
     private const val RELEASES_URL = "https://api.github.com/repos/$REPO/releases/latest"
+    private const val DOWNLOAD_PREFIX = "https://github.com/$REPO/releases/download/"
     private const val USER_AGENT = "ForeverGo"
+    private val SAFE_VERSION = Regex("""^[A-Za-z0-9._-]+$""")
 
     // github.com redirects this to the latest tag without counting against the API's 60 requests an hour per
     // address, which phones sharing one mobile data address can run out of.
@@ -33,6 +36,7 @@ object AppUpdater {
         val notes: String,
         val downloadUrl: String,
         val sizeBytes: Long,
+        val sha256: String? = null,
     )
 
     /** A dev build is a separate package, so a release APK can't update it. */
@@ -67,23 +71,46 @@ object AppUpdater {
         return false
     }
 
+    internal fun isAllowedDownloadUrl(url: String): Boolean = url.startsWith(DOWNLOAD_PREFIX)
+
+    private fun parseSha256Digest(digest: String): String? {
+        val hex = digest.trim().removePrefix("sha256:").lowercase()
+        return hex.takeIf { it.length == 64 && it.all { c -> c in '0'..'9' || c in 'a'..'f' } }
+    }
+
+    private fun fileSha256(file: File): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buf = ByteArray(8192)
+            while (true) {
+                val n = input.read(buf)
+                if (n <= 0) break
+                md.update(buf, 0, n)
+            }
+        }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+
     fun parseRelease(jsonString: String, currentVersion: String = BuildConfig.VERSION_NAME): Release? = runCatching {
         val json = JSONObject(jsonString)
         val tag = json.optString("tag_name")
         if (!isNewer(tag, currentVersion)) return null
+        val version = tag.trimStart('v', 'V').substringBefore('+')
+        if (!SAFE_VERSION.matches(version)) return null
 
         val assets = json.optJSONArray("assets") ?: return null
         for (i in 0 until assets.length()) {
             val asset = assets.optJSONObject(i) ?: continue
             val name = asset.optString("name")
             val url = asset.optString("browser_download_url")
-            if (name.endsWith(".apk", ignoreCase = true) && url.isNotBlank()) {
+            if (name.endsWith(".apk", ignoreCase = true) && isAllowedDownloadUrl(url)) {
                 return Release(
-                    version = tag.trimStart('v', 'V').substringBefore('+'),
+                    version = version,
                     name = json.optString("name", tag),
                     notes = json.optString("body"),
                     downloadUrl = url,
                     sizeBytes = asset.optLong("size", 0L),
+                    sha256 = parseSha256Digest(asset.optString("digest")),
                 )
             }
         }
@@ -125,11 +152,13 @@ object AppUpdater {
         }
         val tag = tagFromLatestRedirect(location) ?: error("No tag in redirect: $location")
         if (!isNewer(tag, currentVersion)) return@runCatching null
+        val version = tag.trimStart('v', 'V').substringBefore('+')
+        if (!SAFE_VERSION.matches(version)) error("Unsafe tag version: $tag")
         Release(
-            version = tag.trimStart('v', 'V').substringBefore('+'),
+            version = version,
             name = tag,
             notes = fetchReleaseNotes(tag),
-            downloadUrl = "https://github.com/$REPO/releases/download/$tag/${fallbackApkName(tag)}",
+            downloadUrl = "$DOWNLOAD_PREFIX$tag/${fallbackApkName(tag)}",
             sizeBytes = 0L,
         )
     }
@@ -153,13 +182,23 @@ object AppUpdater {
         release: Release,
         onProgress: (Float) -> Unit,
     ): File = withContext(Dispatchers.IO) {
+        require(isAllowedDownloadUrl(release.downloadUrl)) { "Untrusted update URL: ${release.downloadUrl}" }
+        require(SAFE_VERSION.matches(release.version)) { "Invalid update version: ${release.version}" }
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
         val dest = File(dir, "ForeverGo-${release.version}.apk")
+        val expectedSha = release.sha256
         if (dest.exists() && dest.length() == release.sizeBytes && release.sizeBytes > 0) {
-            onProgress(1f)
-            return@withContext dest
+            if (expectedSha == null || fileSha256(dest) == expectedSha) {
+                onProgress(1f)
+                return@withContext dest
+            }
+            dest.delete()
         }
         Net.fetchFile(release.downloadUrl, dest, onProgress)
+        if (expectedSha != null && fileSha256(dest) != expectedSha) {
+            dest.delete()
+            error("Update APK SHA-256 verification failed")
+        }
         dest
     }
 

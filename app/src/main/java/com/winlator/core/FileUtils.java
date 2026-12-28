@@ -529,12 +529,21 @@ public abstract class FileUtils {
         }
     }
 
+    private static boolean isInsideDir(File destinationDir, File targetFile) throws IOException {
+        String destCanonical = destinationDir.getCanonicalPath();
+        String targetCanonical = targetFile.getCanonicalPath();
+        return targetCanonical.equals(destCanonical) || targetCanonical.startsWith(destCanonical + File.separator);
+    }
+
     public static boolean extractZipFromAssets(Context context, String assetName, File destinationDir) {
         try (InputStream inputStream = context.getAssets().open(assetName);
              ZipInputStream zis = new ZipInputStream(inputStream)) {
             ZipEntry entry = zis.getNextEntry();
             while (entry != null) {
                 File outFile = new File(destinationDir, entry.getName());
+                if (!isInsideDir(destinationDir, outFile)) {
+                    throw new IOException("Blocked zip entry outside destination: " + entry.getName());
+                }
                 if (entry.isDirectory()) {
                     if (!outFile.isDirectory()) outFile.mkdirs();
                 } else {
@@ -565,6 +574,9 @@ public abstract class FileUtils {
             ZipEntry entry = zis.getNextEntry();
             while (entry != null) {
                 File outFile = new File(destinationDir, entry.getName());
+                if (!isInsideDir(destinationDir, outFile)) {
+                    throw new IOException("Blocked zip entry outside destination: " + entry.getName());
+                }
                 if (entry.isDirectory()) {
                     if (!outFile.isDirectory()) outFile.mkdirs();
                 } else {

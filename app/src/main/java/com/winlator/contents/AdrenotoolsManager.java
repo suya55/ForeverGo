@@ -154,10 +154,24 @@ public class AdrenotoolsManager {
         try {
             is = mContext.getContentResolver().openInputStream(driverUri);
             zis = new ZipInputStream(is);
+            String tmpCanonical = tmpDir.getCanonicalPath() + File.separator;
             ZipEntry entry = zis.getNextEntry();
             while (entry != null) {
                 File dstFile = new File(tmpDir, entry.getName());
-                Files.copy(zis, dstFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                if (!dstFile.getCanonicalPath().startsWith(tmpCanonical)) {
+                    throw new IOException("Blocked zip entry outside target directory: " + entry.getName());
+                }
+                if (entry.isDirectory()) {
+                    if (!dstFile.isDirectory() && !dstFile.mkdirs()) {
+                        throw new IOException("Failed to create directory: " + dstFile);
+                    }
+                } else {
+                    File parent = dstFile.getParentFile();
+                    if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
+                        throw new IOException("Failed to create parent directory: " + parent);
+                    }
+                    Files.copy(zis, dstFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                }
                 entry = zis.getNextEntry();
             }
             zis.close();

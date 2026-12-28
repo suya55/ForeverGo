@@ -29,14 +29,22 @@ class LoginVault(context: Context) {
 
     fun load(): Pair<String, String>? {
         val sealed = prefs.getString(KEY_SEALED, null) ?: return null
-        val json = JSONObject(String(open(Base64.decode(sealed, Base64.NO_WRAP))))
-        return json.getString("email") to json.getString("password")
+        val plain = open(Base64.decode(sealed, Base64.NO_WRAP))
+        return try {
+            val json = JSONObject(String(plain))
+            json.getString("email") to json.getString("password")
+        } finally {
+            plain.fill(0)
+        }
     }
 
     fun save(email: String, password: String) {
         val json = JSONObject().put("email", email).put("password", password).toString().toByteArray()
-        prefs.edit().clear().putString(KEY_SEALED, Base64.encodeToString(seal(json), Base64.NO_WRAP)).commit()
-        json.fill(0)
+        try {
+            prefs.edit().clear().putString(KEY_SEALED, Base64.encodeToString(seal(json), Base64.NO_WRAP)).commit()
+        } finally {
+            json.fill(0)
+        }
     }
 
     fun clear() {
