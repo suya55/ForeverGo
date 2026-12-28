@@ -50,7 +50,7 @@ class AppUpdaterTest {
         assertFalse(AppUpdater.isNewer("v0.0.1-beta.4.5+405", "0.0.1-beta.5"))
         assertTrue(beta3IsNewer("v0.0.1-beta.5+500", "0.0.1-beta.3"))
 
-        val json = """{"tag_name":"v0.0.1-beta.5+500","assets":[{"name":"ForeverGo-v0.0.1-beta.5+500.apk","browser_download_url":"https://example.com/a.apk"}]}"""
+        val json = """{"tag_name":"v0.0.1-beta.5+500","assets":[{"name":"ForeverGo-v0.0.1-beta.5+500.apk","browser_download_url":"https://github.com/racha/ForeverGo/releases/download/v0.0.1-beta.5+500/ForeverGo-v0.0.1-beta.5+500.apk"}]}"""
         assertEquals("0.0.1-beta.5", AppUpdater.parseRelease(json, "0.0.1-beta.4.5")?.version)
         assertEquals(null, AppUpdater.parseRelease(json, "0.0.1-beta.5"))
     }
@@ -86,7 +86,7 @@ class AppUpdaterTest {
 
     @Test
     fun parseRelease_hidesBuildMetadataFromTheVersion() {
-        val json = """{"tag_name":"v0.0.1-beta.4.1+401","assets":[{"name":"ForeverGo-v0.0.1-beta.4.1+401.apk","browser_download_url":"https://example.com/a.apk"}]}"""
+        val json = """{"tag_name":"v0.0.1-beta.4.1+401","assets":[{"name":"ForeverGo-v0.0.1-beta.4.1+401.apk","browser_download_url":"https://github.com/racha/ForeverGo/releases/download/v0.0.1-beta.4.1+401/ForeverGo-v0.0.1-beta.4.1+401.apk"}]}"""
         assertEquals("0.0.1-beta.4.1", AppUpdater.parseRelease(json, "0.0.1-beta.4")?.version)
     }
 
@@ -196,7 +196,7 @@ class AppUpdaterTest {
                 "assets": [
                     {
                         "name": "WoW-Forever.apk",
-                        "browser_download_url": "https://github.com/jaredgei/wow-forever-android/releases/download/v2.1.3/WoW-Forever.apk",
+                        "browser_download_url": "https://github.com/racha/ForeverGo/releases/download/v2.1.3/WoW-Forever.apk",
                         "size": 160000000
                     }
                 ]
@@ -209,7 +209,7 @@ class AppUpdaterTest {
         assertEquals("2.1.3", release?.version)
         assertEquals("WoW Forever v2.1.3", release?.name)
         assertEquals("Bug fixes and improvements", release?.notes)
-        assertEquals("https://github.com/jaredgei/wow-forever-android/releases/download/v2.1.3/WoW-Forever.apk", release?.downloadUrl)
+        assertEquals("https://github.com/racha/ForeverGo/releases/download/v2.1.3/WoW-Forever.apk", release?.downloadUrl)
         assertEquals(160000000L, release?.sizeBytes)
     }
 

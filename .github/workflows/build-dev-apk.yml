@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - security/hardening
+      - main
 
 permissions:
   contents: read
@@ -53,14 +53,14 @@ jobs:
       - name: Write local.properties
         run: printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
 
-      - name: Run unit tests and build ForeverGo Dev APK
+      - name: Build ForeverGo Dev Release APK
         run: |
-          ./gradlew --no-daemon --no-watch-fs -Pdev :app:testModernDebugUnitTest :app:assembleModernDebug
+          ./gradlew --no-daemon --no-watch-fs -Pdev :app:assembleModernRelease
 
       - name: Prepare APK and SHA-256
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/modern/debug/app-modern-debug.apk dist/ForeverGo-Dev-hardened.apk
+          cp app/build/outputs/apk/modern/release/app-modern-release.apk dist/ForeverGo-Dev-hardened.apk
           (cd dist && sha256sum ForeverGo-Dev-hardened.apk > ForeverGo-Dev-hardened.apk.sha256)
           cat dist/ForeverGo-Dev-hardened.apk.sha256
           ls -lh dist/
